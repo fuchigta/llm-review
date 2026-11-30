@@ -55,6 +55,48 @@ describe("deepMerge", () => {
     expect(deepMerge(["x"], { a: 1 })).toEqual({ 0: "x" });
   });
 
+  // JSON.parse や TOML の読み込みでは "__proto__" も自前のキーになる
+  it("keeps a __proto__ key of the source as an own key", () => {
+    const source = JSON.parse('{"__proto__": {"polluted": true}, "a": 1}');
+    const value = Object.getOwnPropertyDescriptor(source, "__proto__")?.value;
+
+    const merged = deepMerge({}, source);
+
+    expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    expect(Object.keys(merged)).toEqual(["__proto__", "a"]);
+    expect(Object.getOwnPropertyDescriptor(merged, "__proto__")).toEqual({
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+    // target に自前の "__proto__" が無ければ、source の値をそのまま使う
+    expect(Object.getOwnPropertyDescriptor(merged, "__proto__")?.value).toBe(
+      value
+    );
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+  });
+
+  it("merges __proto__ keys of target and source like any other key", () => {
+    const target = JSON.parse(
+      '{"x": {"__proto__": {"a": 1, "list": [1]}}, "__proto__": [1]}'
+    );
+    const source = JSON.parse(
+      '{"x": {"__proto__": {"b": 2, "list": [2]}}, "__proto__": [2]}'
+    );
+
+    const merged = deepMerge(target, source);
+
+    expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(merged.x)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyDescriptor(merged, "__proto__")?.value).toEqual(
+      [1, 2]
+    );
+    expect(
+      Object.getOwnPropertyDescriptor(merged.x, "__proto__")?.value
+    ).toEqual({ a: 1, b: 2, list: [1, 2] });
+  });
+
   it("does not modify its arguments", () => {
     const target = { llm: { model: "a" }, list: [1] };
     const source = { llm: { model: "b" }, list: [2] };
@@ -73,14 +115,15 @@ const NUM_RUNS = 64;
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 // キーは少数の固定キーに寄せ、target と source で同じキーが出やすくする。
-// "__proto__" は除く: deepMerge は output[key] = ... で代入するため、source の
-// "__proto__" キーは自前のキーにならず output のプロトタイプになる（既知の端の振る舞い）
-const jsonKey = fc
-  .oneof(
-    { weight: 4, arbitrary: fc.constantFrom("a", "b", "c", "docs", "llm") },
-    { weight: 1, arbitrary: fc.string({ maxLength: 4 }) }
-  )
-  .filter((key) => key !== "__proto__");
+// "__proto__" も入れる: 代入でマージするとプロトタイプが変わってしまうキーで、
+// JSON.parse や TOML の読み込みでは自前のキーになる
+const jsonKey = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.constantFrom("a", "b", "c", "docs", "llm", "__proto__"),
+  },
+  { weight: 1, arbitrary: fc.string({ maxLength: 4 }) }
+);
 
 const jsonScalar: fc.Arbitrary<Json> = fc.oneof(
   fc.string({ maxLength: 4 }),
@@ -130,22 +173,25 @@ const { jsonObject, pair } = fc.letrec<{
   pair: fc
     .dictionary(jsonKey, tie("entry"), { maxKeys: 4, noNullPrototype: true })
     .map((entries): Pair => {
-      const target: JsonObject = {};
-      const source: JsonObject = {};
-      for (const [key, [t, s]] of Object.entries(entries)) {
-        if (t !== undefined) {
-          target[key] = t;
-        }
-        if (s !== undefined) {
-          source[key] = s;
-        }
-      }
-      return [target, source];
+      // 代入ではなく Object.fromEntries で作り、"__proto__" も自前のキーにする
+      const pick = (side: 0 | 1): JsonObject =>
+        Object.fromEntries(
+          Object.entries(entries).flatMap(([key, entry]) => {
+            const value = entry[side];
+            return value === undefined ? [] : [[key, value]];
+          })
+        );
+      return [pick(0), pick(1)];
     }),
 }));
 
 function isPlainObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// 自前のプロパティだけを読む（"__proto__" で Object.prototype を拾わないため）
+function own(object: JsonObject, key: string): Json | undefined {
+  return Object.getOwnPropertyDescriptor(object, key)?.value;
 }
 
 // 2 引数の性質は、生成した値の複製を deepMerge に渡す。deepMerge が引数を変更してしまう
@@ -181,21 +227,23 @@ describe("deepMerge: properties", () => {
       fc.property(pair, (generated) => {
         const [target, source] = structuredClone(generated);
         const merged = deepMerge(target, source);
+        expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
         for (const key of Object.keys(merged)) {
-          const t = target[key];
-          const s = source[key];
-          if (!(key in source)) {
+          const m = own(merged, key);
+          const t = own(target, key);
+          const s = own(source, key);
+          if (!Object.hasOwn(source, key)) {
             // source に無いキーは target の値のまま
-            expect(merged[key]).toBe(t);
+            expect(m).toBe(t);
           } else if (Array.isArray(t) && Array.isArray(s)) {
             // 両方が配列なら target に source を連結する
-            expect(merged[key]).toStrictEqual([...t, ...s]);
+            expect(m).toStrictEqual([...t, ...s]);
           } else if (isPlainObject(t) && isPlainObject(s)) {
             // 両方がオブジェクトなら再帰的にマージする
-            expect(merged[key]).toStrictEqual(deepMerge(t, s));
+            expect(m).toStrictEqual(deepMerge(t, s));
           } else {
             // それ以外（スカラー・片方だけ配列やオブジェクト）は source の値が勝つ
-            expect(merged[key]).toBe(s);
+            expect(m).toBe(s);
           }
         }
       }),
