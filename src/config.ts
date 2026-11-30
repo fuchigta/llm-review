@@ -12,28 +12,40 @@ export function deepMerge(target: any, source: any): any {
   const output = { ...target };
   if (isObject(target) && isObject(source)) {
     Object.keys(source).forEach((key) => {
-      const targetValue = target[key];
+      // 継承したプロパティは読まない（"__proto__" で Object.prototype を拾わないため）
+      const targetValue = Object.hasOwn(target, key) ? target[key] : undefined;
       const sourceValue = source[key];
 
       if (Array.isArray(targetValue) && Array.isArray(sourceValue)) {
         // 配列の場合は結合する
-        output[key] = targetValue.concat(sourceValue);
+        setOwn(output, key, targetValue.concat(sourceValue));
       } else if (isObject(sourceValue)) {
         // ソースがオブジェクトの場合
         if (!(key in target) || !isObject(targetValue)) {
           // ターゲットにキーがないか、ターゲットの値がオブジェクトでない場合は、ソースをそのまま代入
-          output[key] = sourceValue;
+          setOwn(output, key, sourceValue);
         } else {
           // ターゲットもオブジェクトの場合は再帰的にマージ
-          output[key] = deepMerge(targetValue, sourceValue);
+          setOwn(output, key, deepMerge(targetValue, sourceValue));
         }
       } else {
         // ソースがオブジェクトでも配列でもない場合は、単純に上書き
-        output[key] = sourceValue;
+        setOwn(output, key, sourceValue);
       }
     });
   }
   return output;
+}
+
+// output[key] = value と同じ属性で、自前のプロパティとして定義する。
+// 代入だと key が "__proto__" のとき、output にそのキーが無ければプロトタイプが変わってしまう
+function setOwn(output: any, key: string, value: any): void {
+  Object.defineProperty(output, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
 }
 
 function isObject(item: any): boolean {
