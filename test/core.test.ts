@@ -1,4 +1,6 @@
 import { configDotenv } from "dotenv";
+import fc from "fast-check";
+import { minimatch } from "minimatch";
 import path from "path";
 import { fetch, ProxyAgent } from "undici";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -528,6 +530,160 @@ describe("review: response schema descriptions", () => {
     );
     expect(properties.column.description).toBe(
       "問題箇所の列番号。1を指定すること。"
+    );
+  });
+});
+
+// プロパティベーステスト。ケース数は他の言語の PBT（proptest / Hypothesis / rapid）に合わせる。
+// Stryker（coverageAnalysis: perTest）ではミュータントごとに走るため、増やすときは実行時間も見る
+const NUM_RUNS = 64;
+
+// fc の 1 ケースごとに invoke の記録を消す（beforeEach は it ごとにしか走らない）
+function resetInvoke(response: unknown = { diagnostics: [] }) {
+  llm.invoke.mockReset();
+  llm.invoke.mockResolvedValue(response);
+}
+
+// カレントディレクトリからの相対パス（"./" や ".." を含まない）。この形なら
+// matchGlob の 2 つの判定（そのまま・path.relative(".", filePath)）は同じ文字列を見る
+const relativeFilePath = fc
+  .tuple(
+    fc.array(fc.constantFrom("src", "docs", "lib", "a", "b"), { maxLength: 2 }),
+    fc.constantFrom("index", "guide", "main", "util"),
+    fc.constantFrom(".ts", ".tsx", ".md")
+  )
+  .map(([dirs, base, ext]) => [...dirs, base + ext].join("/"));
+
+// どれにも一致しない・1 つだけ一致する・複数が一致する場合がそれぞれ十分に出るよう、
+// 固定のパターンにファイルパスから作ったパターン（必ず一致する）を混ぜる。
+// 先勝ちの確認には複数の一致が要る
+const genericPattern = fc.constantFrom(
+  "src/**/*.ts",
+  "src/*.tsx",
+  "docs/*.md",
+  "**/*.md",
+  "lib/**",
+  "a/b/*",
+  "*.ts"
+);
+
+function matchingPattern(filePath: string) {
+  const [first] = filePath.split("/");
+  return fc.constantFrom(
+    filePath,
+    `**/${path.basename(filePath)}`,
+    filePath.includes("/") ? `${first}/**` : "*",
+    "**"
+  );
+}
+
+// prompt は Handlebars の {{ }} を含まない区別できる文字列にし、描画しても変わらないようにする
+const pathWithFolderDefaults = relativeFilePath.chain((filePath) =>
+  fc.tuple(
+    fc.constant(filePath),
+    fc
+      .array(fc.oneof(genericPattern, matchingPattern(filePath)), {
+        maxLength: 4,
+      })
+      .map((patterns) =>
+        patterns.map((pattern, i) => ({ pattern, prompt: `folder-${i}` }))
+      )
+  )
+);
+
+// docs のファイル名のエントリ: 無い・prompt 無し・prompt あり
+const fileEntry = fc.constantFrom(undefined, {}, { prompt: "file" });
+
+describe("review: properties", () => {
+  it("selects the file prompt, then the first matching folder prompt, then the default", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        pathWithFolderDefaults,
+        fileEntry,
+        async ([filePath, folderDefaults], entry) => {
+          resetInvoke();
+          const fileName = path.basename(filePath);
+          const config: LLMReviewConfig = {
+            llm: { provider: "openai" },
+            docs: {
+              default: { prompt: "default" },
+              folderDefaults,
+              ...(entry ? { [fileName]: entry } : {}),
+            },
+          };
+
+          const result = await review(filePath, "text", config, []);
+
+          const matched = folderDefaults.find(({ pattern }) =>
+            minimatch(filePath, pattern)
+          );
+          if (!entry && !matched) {
+            // ファイル名のエントリも一致するフォルダパターンも無ければ LLM を呼ばない
+            expect(result).toEqual([]);
+            expect(llm.invoke).not.toHaveBeenCalled();
+            return;
+          }
+          const expected =
+            (entry && "prompt" in entry ? entry.prompt : undefined) ??
+            matched?.prompt ??
+            "default";
+          expect(llm.invoke).toHaveBeenCalledTimes(1);
+          expect(systemPrompt()).toBe(expected);
+        }
+      ),
+      { numRuns: NUM_RUNS }
+    );
+  });
+
+  it("sends every line with its 1-based number and the previous messages", async () => {
+    // 行は改行文字を含まない文字列で、区切りは \n か \r\n をランダムに使う
+    const line = fc.string({
+      unit: fc.constantFrom("a", "b", " ", "\t", "あ", "{", "\""),
+      maxLength: 6,
+    });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.tuple(line, fc.constantFrom("\n", "\r\n")), {
+          minLength: 1,
+          maxLength: 6,
+        }),
+        fc.array(fc.string({ maxLength: 8 }), { maxLength: 3 }),
+        async (lines, prevMessages) => {
+          resetInvoke();
+          const fileContent = lines
+            .map(([text, separator], i) =>
+              i === 0 ? text : separator + text
+            )
+            .join("");
+
+          await review("README.md", fileContent, readmeConfig({ provider: "openai" }), prevMessages);
+
+          expect(userPrompt()).toEqual({
+            input: lines.map(([text], i) => ({ line: i + 1, content: text })),
+            prevMessages,
+          });
+        }
+      ),
+      { numRuns: NUM_RUNS }
+    );
+  });
+
+  it("returns the diagnostics of the LLM with only the column set to 1", async () => {
+    const diagnostic = fc.record({
+      message: fc.string({ maxLength: 8 }),
+      severity: fc.constantFrom("ERROR", "WARNING", "INFO", "HINT"),
+      line: fc.integer(),
+      column: fc.integer(),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(diagnostic, { maxLength: 4 }), async (diagnostics) => {
+        resetInvoke({ diagnostics });
+
+        const result = await review("README.md", "text", readmeConfig({ provider: "openai" }), []);
+
+        expect(result).toEqual(diagnostics.map((d) => ({ ...d, column: 1 })));
+      }),
+      { numRuns: NUM_RUNS }
     );
   });
 });
