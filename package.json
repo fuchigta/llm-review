@@ -6,6 +6,7 @@
   "engines": {
     "vscode": "^1.97.0"
   },
+  "packageManager": "pnpm@12.25.1",
   "categories": [
     "Other"
   ],
@@ -39,18 +40,18 @@
   },
   "scripts": {
     "build": "tsc -noCheck -noResolve",
-    "prepare": "npm run build",
+    "prepare": "tsc -noCheck -noResolve",
     "start": "node ./out/cli.js",
     "dev": "ts-node ./src/cli.ts",
-    "vscode:prepublish": "npm run compile -- -noCheck -noResolve ",
+    "vscode:prepublish": "pnpm run compile -noCheck -noResolve",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "pretest": "npm run compile && npm run lint",
+    "pretest": "pnpm run compile && pnpm run lint",
     "lint": "eslint src test",
     "test": "vitest run",
     "test:vscode": "vscode-test",
     "test:mutation": "stryker run",
-    "package": "vsce package --dependencies"
+    "package": "vsce package --no-dependencies"
   },
   "files": [
     "out/**/*",

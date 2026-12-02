@@ -1,9 +1,13 @@
 // @ts-check
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 const config = {
-  packageManager: "npm",
-  // npm の node_modules 構成では @stryker-mutator/vitest-runner が自動で見つかるため、
-  // plugins は書かない（pnpm の better-feedly / summary-current-tab とは違う）
+  packageManager: "pnpm",
+  // Stryker は既定で node_modules/@stryker-mutator/* を探してプラグインを読む。npm の
+  // フラットな node_modules ではこれで vitest-runner が見つかるが、pnpm の構成では
+  // 見つからず「Cannot find TestRunner plugin "vitest"」で落ちる（移行時に実測。
+  // better-feedly / summary-current-tab も同じ）。StrykerJS 公式の troubleshooting の
+  // 通り、plugins にパッケージ名を明示する
+  plugins: ["@stryker-mutator/vitest-runner"],
   testRunner: "vitest",
   vitest: { configFile: "vitest.config.mts" },
   // 変異対象。scripts/check-mutation.mjs が各ファイルにミュータントがあることを
