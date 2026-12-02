@@ -18,13 +18,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      # pnpm の版は package.json の packageManager と揃える（setup-node の cache: pnpm より前に置く）
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
       - name: Use Node.js LTS
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: 'npm'
-      - run: npm i
-      - run: npm run package
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run package
       - name: Get version
         id: version
         run: |

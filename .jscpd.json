@@ -1,7 +1,7 @@
 {
   "threshold": 0.5,
   "ignore": [
-    "package-lock.json",
+    "pnpm-lock.yaml",
     "config.d/**",
     "README.md",
     "CHANGELOG.md"

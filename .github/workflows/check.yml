@@ -20,9 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # pnpm の版は package.json の packageManager と揃える（setup-node の cache: pnpm より前に置く）
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run compile
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run compile
