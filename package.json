@@ -40,7 +40,7 @@
   },
   "scripts": {
     "build": "tsc -noCheck -noResolve",
-    "prepare": "pnpm run build",
+    "prepare": "tsc -noCheck -noResolve",
     "start": "node ./out/cli.js",
     "dev": "ts-node ./src/cli.ts",
     "vscode:prepublish": "pnpm run compile -noCheck -noResolve",
