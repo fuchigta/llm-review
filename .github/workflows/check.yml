@@ -1,5 +1,13 @@
 name: Check
 
+# - complexity: cccc の閾値超過（cccc.toml）に加え、scripts/check-complexity-ratchet.mjs が
+#   閾値の下げ忘れ（閾値 > 関数単位の実測最大値 +2）を落とす
+# - compile: `tsc -p ./` と lint（`eslint --max-warnings 0 src test`）。eslint.config.mjs の
+#   規則はすべて warn なので、--max-warnings 0 が無いと警告があっても終了コード 0 になる。
+#   lint を別ジョブにしないのは、セットアップ手順が compile と同じ形で並び jscpd の対象
+#   （このリポジトリはワークフローも測る）に重複として入るのを避けるため
+# - 検出の確認（2026-12-21）: `==` とセミコロン抜けの行を足すと lint が終了コード 1、閾値を上げると
+#   ラチェットが終了コード 1 で落ち、戻すと通る
 on:
   push:
     branches:
@@ -15,15 +23,19 @@ jobs:
         with:
           version: v1.8.6
           path: .
+          output-file: cccc.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check complexity ratchet
+        run: node scripts/check-complexity-ratchet.mjs cccc.json
 
   compile:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # pnpm の版は package.json の packageManager と揃える（setup-node の cache: pnpm より前に置く）
+      # pnpm の版は version を書かず package.json の packageManager から読む（setup-node の cache: pnpm より前に置く）
       - uses: pnpm/action-setup@v6
-        with:
-          version: 12.25.1
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
@@ -31,3 +43,4 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm run compile
+      - run: pnpm run lint

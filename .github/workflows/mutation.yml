@@ -19,6 +19,8 @@ name: mutation
 #   移行前後でミュータントごとの結果が一致。Stryker は手元 npm 87 秒 → pnpm 79 秒
 # - ゲート: 見逃し（Survived + NoCoverage）の上限を実測に置くラチェット（導入時 39 → 穴埋め後 1）。
 #   残る 1 件は除外コメントで外せない等価ミュータント（理由は scripts/check-mutation.mjs）
+#   見逃しが上限を下回ったときも下げ忘れとして失敗する（2026-12-21 追加。上限を 2 に
+#   上げると実測 1 < 2 で終了コード 1 になることを確認）
 # - 終了コード 0 だけでは空振り（変異対象 0 件）を見分けられないので、チェックスクリプトは
 #   試されたミュータントが 1 件以上あり、mutate の各ファイルにミュータントがあることも確かめる
 on:
@@ -38,10 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # pnpm の版は package.json の packageManager と揃える（setup-node の cache: pnpm より前に置く）
+      # pnpm の版は version を書かず package.json の packageManager から読む（setup-node の cache: pnpm より前に置く）
       - uses: pnpm/action-setup@v6
-        with:
-          version: 12.25.1
 
       - uses: actions/setup-node@v7
         with:

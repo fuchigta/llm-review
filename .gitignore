@@ -7,3 +7,6 @@ node_modules
 memory.json
 reports/
 .stryker-tmp/
+
+# cccc の JSON 出力（scripts/check-complexity-ratchet.mjs の入力）
+/cccc.json

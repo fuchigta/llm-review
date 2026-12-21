@@ -42,10 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # pnpm の版は package.json の packageManager と揃える
+      # pnpm の版は version を書かず package.json の packageManager から読む
       - uses: pnpm/action-setup@v6
-        with:
-          version: 12.25.1
 
       - name: jscpd
         run: pnpm dlx jscpd@5.4.3 --no-tips --no-colors .
