@@ -12,7 +12,13 @@
 #     deepMerge 内の無名関数）
 #   - 循環的複雑度 max 10（src/core.ts の review）
 #
+# 2026-12-21 の再計測（cccc v1.8.6）: 認知的複雑度 max 9（src/config.ts の deepMerge 内の
+# 無名関数。339984d の __proto__ 対応で 8 → 9）、循環的複雑度 max 10（src/core.ts の review）。
+# 認知的の余裕は +1 に縮んだが、閾値は引き上げていない。
+#
 # リファクタリングで max が下がったら、この値も引き下げてください。
+# 閾値が実測最大値 +2 を超えると scripts/check-complexity-ratchet.mjs（check.yml の
+# complexity ジョブ）が下げ忘れとして落ちる。
 max-cognitive = 10
 max-cyclomatic = 12
 
