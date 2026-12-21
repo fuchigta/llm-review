@@ -2,10 +2,10 @@ name: audit
 
 # 依存が CI の Node.js・プラットフォームに対応しているかを確かめる。
 #
-# - 版: pnpm は package.json の packageManager（pnpm@12.25.1）に従い、Node 24。
-#   pnpm/action-setup は version 未指定時に packageManager を読む（check.yml は 12.25.1 を
-#   明示固定しているが、同じ版になる）。`pnpm audit engines` は pnpm 12.24.0 で追加された
-#   ため packageManager は 12.24.0 以降に保つこと
+# - 版: pnpm は package.json の packageManager に従い、Node 24。
+#   pnpm/action-setup は version 未指定時に packageManager を読む（どのワークフローも version を
+#   書かない）。`pnpm audit engines` は pnpm 12.24.0 で追加されたため packageManager は
+#   12.24.0 以降に保つこと
 # - install: 素の `pnpm install --frozen-lockfile` が空のストアからでも通る（未承認ビルドの
 #   '@vscode/vsce-sign'・keytar は pnpm-workspace.yaml の allowBuilds に false で記録済みで、
 #   ERR_PNPM_IGNORED_BUILDS にならない）ため、--config.strict-dep-builds=false は付けない
