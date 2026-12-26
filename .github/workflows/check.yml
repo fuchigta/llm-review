@@ -14,6 +14,10 @@ on:
       - master
   pull_request:
 
+# checkout でソースを読むだけで、リポジトリへの書き込み操作は無いので read で足りる
+permissions:
+  contents: read
+
 jobs:
   complexity:
     runs-on: ubuntu-latest
