@@ -4,7 +4,8 @@
     "pnpm-lock.yaml",
     "config.d/**",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    ".github/workflows/**"
   ],
   "reporters": ["console"]
 }
