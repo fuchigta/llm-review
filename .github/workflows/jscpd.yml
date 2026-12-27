@@ -7,14 +7,14 @@ name: jscpd
 # - 版: jscpd 5.4.3（Rust エンジン）
 # - 検出の基準: 既定値（min-tokens 50・min-lines 5・mode mild）で exact のみ。
 #   .gitignore は既定で除外される（out/・node_modules/・.vscode-test/ など）
-# - 実測（2026-11-23）: 10 ファイル・0 クローン、重複率は行 0.00%・トークン 0.00%（この jscpd.yml を含む）
-#   （src/ の TypeScript 4 ファイル、package.json・tsconfig.json、eslint.config.mjs、
-#   check.yml・release.yml・jscpd.yml。src/constants.ts は min-tokens 未満で測定に入らない）
+# - 実測（2026-12-27）: 16 ファイル・0 クローン、重複率は行 0.00%・トークン 0.00%
+#   （src/ と test/ の TypeScript 7 ファイル、scripts/ などの JavaScript 4 ファイル、JSON 3 ファイル、
+#   AGENTS.md、.github/dependabot.yml。src/constants.ts は min-tokens 未満で測定に入らない）
 # - threshold: 行の重複率と比べられ、超えたときだけ失敗する（実測 0% では threshold 0 でも
-#   通る）。0.5 に置くと、jscpd が拾う最小級のクローン（50 トークン・11 行で行 1.13%）でも
-#   落ちることを確認済みで、新しい重複を止めるゲートとして働く。重複が必要になって実測が
+#   通る）。0.5 に置くと、13 行のクローン 1 つ（行 0.53%）で落ち、12 行（行 0.49%）までは通る
+#   ことを確認済みで、新しい重複を止めるゲートとして働く。重複が必要になって実測が
 #   上がる場合は、差分レビューで妥当性を確かめてから threshold を上げる
-# - ignore（除外しないと 16 ファイル・9 クローン・行 1.84%・トークン 1.84%）:
+# - ignore（ignore を空にすると 28 ファイル・8 クローン・行 1.35%・トークン 0.99%。2026-12-27）:
 #   - pnpm-lock.yaml: pnpm の生成物のため外す。npm 時代の package-lock.json も同じ理由で
 #     外していた（そちらは 5 クローン。package.json との重複と lock 内の重複）。
 #     pnpm-lock.yaml は 2026-12-02 の npm → pnpm 移行時に外さずに測ってもクローン 0 件だった
@@ -22,6 +22,10 @@ name: jscpd
 #     README 内の例同士で 4 クローン（TOML の行 36.09%）として出るため外す
 #   - config.d/**: プロンプトの設定ファイルで製品コードではないため外す
 #   - CHANGELOG.md: ドキュメントで製品コードではないため外す（クローンは無い）
+#   - .github/workflows/**: CI の定型部分はワークフローごとに同じ形で並ぶのが自然で、製品コードの
+#     重複ではないため外す。PR 用の concurrency ブロックを 5 本に入れると permissions から jobs
+#     までが同一になり、外さないと 21 ファイル・4 クローン・行 2.31% で threshold を超える。
+#     ワークフロー同士の重複は検出されないので、レビューで見る。.github/dependabot.yml は対象に残る
 #   - .vscode/・.vscode-test.mjs・llm-review.toml・cccc.toml・.env.example は
 #     min-tokens 未満などで測定に入らないため、ignore に書いていない
 #   - 手元で測るときは --ignore を渡さず .jscpd.json を使う。CLI の --ignore は .jscpd.json の
@@ -34,6 +38,15 @@ on:
 
 permissions:
   contents: read
+
+# 同じ PR に続けて push したら、古い実行をキャンセルして最新のコミットだけを検査する。
+# - group: PR では「ワークフロー名-PR 番号」なので、別の PR や別のワークフローとは競合しない。
+#   push には PR 番号が無く run_id（実行ごとに一意）になるので、master の実行は互いに待たない
+# - github.ref を使わない理由: master の実行が同じ group に並び、cancel-in-progress が false でも
+#   待機中の実行は後から来た実行に置き換えられてキャンセルされるため
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   jscpd:

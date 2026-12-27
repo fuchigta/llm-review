@@ -4,8 +4,9 @@ name: Check
 #   閾値の下げ忘れ（閾値 > 関数単位の実測最大値 +2）を落とす
 # - compile: `tsc -p ./` と lint（`eslint --max-warnings 0 src test`）。eslint.config.mjs の
 #   規則はすべて warn なので、--max-warnings 0 が無いと警告があっても終了コード 0 になる。
-#   lint を別ジョブにしないのは、セットアップ手順が compile と同じ形で並び jscpd の対象
-#   （このリポジトリはワークフローも測る）に重複として入るのを避けるため
+#   lint が compile と同じジョブにあるのは、導入時にワークフローも jscpd の対象で、セットアップ手順が
+#   重複として入るのを避けたため。今はワークフローを対象から外している（理由は jscpd.yml）ので、
+#   jscpd の都合で分けられないわけではない
 # - 検出の確認（2026-12-21）: `==` とセミコロン抜けの行を足すと lint が終了コード 1、閾値を上げると
 #   ラチェットが終了コード 1 で落ち、戻すと通る
 on:
@@ -17,6 +18,15 @@ on:
 # checkout でソースを読むだけで、リポジトリへの書き込み操作は無いので read で足りる
 permissions:
   contents: read
+
+# 同じ PR に続けて push したら、古い実行をキャンセルして最新のコミットだけを検査する。
+# - group: PR では「ワークフロー名-PR 番号」なので、別の PR や別のワークフローとは競合しない。
+#   push には PR 番号が無く run_id（実行ごとに一意）になるので、master の実行は互いに待たない
+# - github.ref を使わない理由: master の実行が同じ group に並び、cancel-in-progress が false でも
+#   待機中の実行は後から来た実行に置き換えられてキャンセルされるため
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   complexity:
