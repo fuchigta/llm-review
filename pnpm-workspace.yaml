@@ -1,3 +1,14 @@
 allowBuilds:
   '@vscode/vsce-sign': false
   keytar: false
+# Dependabot アラートのうち、親の宣言範囲の更新では消えない推移的依存を安全版へ上げる（2026-12-27）。
+# どれも開発・ビルド時だけの依存で、親が想定していないメジャー版との組み合わせ。
+# test・package・ミューテーションが通ることだけを確かめている。親が安全版を取り込んだら外す。
+# - serialize-javascript: mocha（@vscode/test-cli 経由）が ^6.0.2 を宣言している
+# - qs: typed-rest-client（vsce・stryker 経由）が 6.15.1 に固定している
+# - minimatch: glob 10、typescript-estree、@vscode/test-cli、stryker が 9 系・10 系を宣言している
+overrides:
+  "serialize-javascript@6": ^7.1.3
+  "typed-rest-client>qs": ^6.16.1
+  "minimatch@9": ^11.0.8
+  "minimatch@10": ^11.0.8
