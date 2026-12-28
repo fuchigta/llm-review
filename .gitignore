@@ -8,5 +8,8 @@ memory.json
 reports/
 .stryker-tmp/
 
+# mutator（ミューテーションテストの試行）の結果とレポート
+/.mutator/
+
 # cccc の JSON 出力（scripts/check-complexity-ratchet.mjs の入力）
 /cccc.json
