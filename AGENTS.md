@@ -6,6 +6,8 @@ VS Code 拡張と CLI です。閾値・上限・除外の現状値と根拠は�
 
 - 変更後は `pnpm vitest run --since-last-run` で影響するテストだけを回す（Vitest 5.1 の実験的機能。Git の ref と比べるなら `pnpm vitest run --changed <ref>`）。フラグの前に `--` を挟まない。pnpm は `--` をそのまま渡し、vitest はその後ろのフラグを黙って無視して全件を回す。
 - 終える前に `pnpm test` で全件を 1 回回す。pretest で compile（`tsc -p ./`）と lint（`eslint --max-warnings 0 src test`）も走る。eslint.config.mjs の規則はすべて warn なので、警告 1 件でも落ちるのは `--max-warnings 0` による。
+- Claude Code の Stop hook（.claude/hooks/stop-check.mjs、試行中）が、src/ か test/ に未コミットの変更があるときだけ、終了前に型チェック（出力なし）と lint を回す。テストは回さず、コミット済みの変更も見ないので、上の `pnpm test` は別に必要。
+- hook が止めるのは 1 回だけ。範囲外・既存の失敗で直せないときは、その旨を述べてもう一度終えれば通る。`LLM_REVIEW_STOP_HOOK=off` で無効になる。
 - テストは test/ に置く（理由は vitest.config.mts）。VS Code 上のテストは `pnpm test:vscode` で別に回す。
 - core.ts が読む環境変数を増やしたら、test/core.test.ts の beforeEach で未設定にする一覧にも足す。HTTPS_PROXY などがある手元ではミューテーションの結果が CI とずれるため。
 
