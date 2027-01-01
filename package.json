@@ -84,7 +84,7 @@
     "@langchain/openai": "^1.5.13",
     "commander": "^13.1.0",
     "dotenv": "^16.4.7",
-    "glob": "^14.0.7",
+    "glob": "^15.0.14",
     "handlebars": "^4.7.10",
     "langchain": "^1.5.12",
     "minimatch": "^11.0.11",
